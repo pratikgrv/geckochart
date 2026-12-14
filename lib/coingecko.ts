@@ -749,6 +749,7 @@ async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    signal: AbortSignal.timeout(8000),
     next: { revalidate: 30 },
   });
 
@@ -783,7 +784,7 @@ async function buildWalletActivityData(
   const rawAddress = (assets[0] ?? "").trim();
   const address = SOLANA_BASE58_RE.test(rawAddress)
     ? rawAddress
-    : "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1";
+    : "DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy";
 
   const [balanceRes, signatures, tokenAccountsRes] = await Promise.all([
     solanaRpc<{ value: number }>("getBalance", [address]),
@@ -800,7 +801,7 @@ async function buildWalletActivityData(
     solanaRpc<{ value: unknown[] }>("getTokenAccountsByOwner", [
       address,
       { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
-      { encoding: "jsonParsed" },
+      { encoding: "base64", dataSlice: { offset: 0, length: 0 } },
     ]).catch(() => ({ value: [] })),
   ]);
 

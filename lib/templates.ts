@@ -273,7 +273,7 @@ export const TEMPLATES: TemplateDefinition[] = [
     quickStart: false,
     icon: "wallet-activity",
     apiEndpoint: "Solana RPC · getSignaturesForAddress",
-    defaultAssets: ["5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1"],
+    defaultAssets: ["DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy"],
     assetPlaceholder: "Paste Solana wallet address (base-58)...",
     supportsMultiAsset: false,
     metrics: ["Trades", "Transfers"],
