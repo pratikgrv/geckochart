@@ -917,9 +917,11 @@ async function buildWalletActivityData(
             }[];
           };
         };
-      }>(cgUrl(`/onchain/wallets/${encodeURIComponent(address)}/pnl`)).catch(
-        () => null
-      ),
+      }>(
+        cgUrl(
+          `/onchain/wallets/${encodeURIComponent(address)}/pnl?networks=${network}`
+        )
+      ).catch(() => null),
       fetchJson<{
         data?: {
           id?: string;
@@ -943,7 +945,7 @@ async function buildWalletActivityData(
     const trades = tradesRes?.data ?? [];
     const tokenStats = pnlAttr?.token_stats ?? [];
 
-    if (pnlAttr || trades.length > 0) {
+    if (tokenStats.length > 0 || trades.length > 0) {
       const realized = Number(pnlAttr?.total_realized_pnl_usd ?? 0);
       const unrealized = Number(pnlAttr?.total_unrealized_pnl_usd ?? 0);
       const totalTokens = pnlAttr?.total_tokens ?? tokenStats.length;
@@ -1028,6 +1030,12 @@ async function buildWalletActivityData(
         },
       };
     }
+  }
+
+  if (isEvm) {
+    throw new Error(
+      "No onchain PnL or DEX trade data found for this EVM wallet on CoinGecko Pro."
+    );
   }
 
   const [balanceRes, signatures, tokenAccountsRes] = await Promise.all([
