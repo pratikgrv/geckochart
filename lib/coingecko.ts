@@ -64,12 +64,25 @@ const RANGE_TO_DAYS: Record<string, string> = {
   "1Y": "365",
 };
 
+function hasProKey(): boolean {
+  return Boolean(process.env.COINGECKO_PRO_API_KEY?.trim());
+}
+
+function cgUrl(path: string): string {
+  const base = hasProKey()
+    ? "https://pro-api.coingecko.com/api/v3"
+    : "https://api.coingecko.com/api/v3";
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 function getHeaders(): HeadersInit {
   const headers: HeadersInit = {
     Accept: "application/json",
   };
-  if (process.env.COINGECKO_API_KEY) {
-    headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY;
+  if (process.env.COINGECKO_PRO_API_KEY?.trim()) {
+    headers["x-cg-pro-api-key"] = process.env.COINGECKO_PRO_API_KEY.trim();
+  } else if (process.env.COINGECKO_API_KEY?.trim()) {
+    headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY.trim();
   }
   return headers;
 }
@@ -128,7 +141,7 @@ async function resolveCoinId(input: string): Promise<{ id: string; label: string
     const search = await fetchJson<{
       coins?: { id: string; symbol: string; name: string }[];
     }>(
-      `https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(baseSymbol)}`
+      `https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(baseSymbol)}`.replace("https://api.coingecko.com/api/v3", cgUrl("").replace(/\/$/, ""))
     );
     const match = search.coins?.[0];
     if (match) {
@@ -166,7 +179,7 @@ async function buildMarketChartData(
         market_caps: [number, number][];
         total_volumes: [number, number][];
       }>(
-        `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coin.id)}/market_chart?vs_currency=usd&days=${days}`
+        cgUrl(`/coins/${encodeURIComponent(coin.id)}/market_chart?vs_currency=usd&days=${days}`)
       );
 
       const rawPoints = isVolume
@@ -228,7 +241,7 @@ async function buildGlobalDominanceData(
       market_cap_percentage: Record<string, number>;
       market_cap_change_percentage_24h_usd: number;
     };
-  }>("https://api.coingecko.com/api/v3/global");
+  }>(cgUrl("/global"));
 
   const pctMap = global.data.market_cap_percentage;
   const totalMcap = global.data.total_market_cap.usd ?? 0;
@@ -319,7 +332,7 @@ async function buildGlobalMarketChartData(
         market_cap: [number, number][];
         volume: [number, number][];
       };
-    }>(`https://api.coingecko.com/api/v3/global/market_cap_chart?days=${days}`);
+    }>(cgUrl(`/global/market_cap_chart?days=${days}`));
 
     const raw = isVol
       ? chart.market_cap_chart.volume
@@ -366,19 +379,19 @@ async function buildGlobalMarketChartData(
           market_cap_percentage: Record<string, number>;
           market_cap_change_percentage_24h_usd: number;
         };
-      }>("https://api.coingecko.com/api/v3/global"),
+      }>(cgUrl("/global")),
       fetchJson<{
         market_caps: [number, number][];
         total_volumes: [number, number][];
-      }>(`https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=${days}`),
+      }>(cgUrl(`/coins/bitcoin/market_chart?vs_currency=usd&days=${days}`)),
       fetchJson<{
         market_caps: [number, number][];
         total_volumes: [number, number][];
-      }>(`https://api.coingecko.com/api/v3/coins/ethereum/market_chart?vs_currency=usd&days=${days}`),
+      }>(cgUrl(`/coins/ethereum/market_chart?vs_currency=usd&days=${days}`)),
       fetchJson<{
         market_caps: [number, number][];
         total_volumes: [number, number][];
-      }>(`https://api.coingecko.com/api/v3/coins/solana/market_chart?vs_currency=usd&days=${days}`),
+      }>(cgUrl(`/coins/solana/market_chart?vs_currency=usd&days=${days}`)),
     ]);
 
     const extract = (c: { market_caps: [number, number][]; total_volumes: [number, number][] }) =>
@@ -459,7 +472,7 @@ async function buildOhlcData(
   const coin = await resolveCoinId(assets[0] ?? "SOL");
 
   const raw = await fetchJson<[number, number, number, number, number][]>(
-    `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coin.id)}/ohlc?vs_currency=usd&days=${days}`
+    cgUrl(`/coins/${encodeURIComponent(coin.id)}/ohlc?vs_currency=usd&days=${days}`)
   );
 
   const sampled = downsample(raw, 48);
@@ -518,7 +531,7 @@ async function buildSectorData(
       market_cap_change_24h: number;
       volume_24h: number;
     }[]
-  >("https://api.coingecko.com/api/v3/coins/categories?order=market_cap_desc");
+  >(cgUrl("/coins/categories?order=market_cap_desc"));
 
   const top = categories.filter((c) => c.market_cap > 0).slice(0, 8);
   const isVol = metric.toLowerCase().includes("volume");
@@ -582,6 +595,80 @@ async function buildTopMoversData(
   template: TemplateDefinition,
   timeRange: string
 ): Promise<VisualizationData> {
+  if (hasProKey()) {
+    const durationMap: Record<string, string> = {
+      "1H": "1h",
+      "24H": "24h",
+      "7D": "7d",
+      "30D": "30d",
+    };
+    const duration = durationMap[timeRange] ?? "24h";
+    const changeField = `usd_${duration}_change` as const;
+
+    const proData = await fetchJson<{
+      top_gainers: Record<string, unknown>[];
+      top_losers: Record<string, unknown>[];
+    }>(cgUrl(`/coins/top_gainers_losers?vs_currency=usd&duration=${duration}`));
+
+    const gainers = (proData.top_gainers ?? []).slice(0, 5);
+    const losers = (proData.top_losers ?? []).slice(0, 3);
+    const combined = [...gainers, ...losers];
+
+    const getChange = (c: Record<string, unknown>) =>
+      Number(c[changeField] ?? c.usd_24h_change ?? 0);
+
+    const categories: CategoryEntry[] = gainers.map((c, idx) => {
+      const chg = getChange(c);
+      return {
+        label: String(c.symbol ?? "").toUpperCase(),
+        value: Number(chg.toFixed(2)),
+        formattedValue: `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`,
+        change: Number(chg.toFixed(2)),
+        color: SERIES_COLORS[idx % SERIES_COLORS.length],
+      };
+    });
+
+    const rows: TableRowEntry[] = combined.map((c) => {
+      const chg = getChange(c);
+      return {
+        cells: [
+          `${String(c.name ?? "")} (${String(c.symbol ?? "").toUpperCase()})`,
+          formatCompactCurrency(Number(c.usd ?? 0)),
+          formatCompactCurrency(Number(c.usd_24h_vol ?? 0)),
+          `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`,
+        ],
+        change: Number(chg.toFixed(2)),
+      };
+    });
+
+    const topChg = gainers[0] ? getChange(gainers[0]) : 0;
+
+    return {
+      kind: "categorical",
+      title: template.name,
+      subtitle: `Top Gainers & Losers · ${timeRange}`,
+      valueSuffix: "%",
+      sourceLabel: "CoinGecko Pro API",
+      updatedAt: new Date().toISOString(),
+      kpis: [
+        {
+          label: "Top Gainer",
+          value: String(gainers[0]?.symbol ?? "—").toUpperCase(),
+          change: Number(topChg.toFixed(2)),
+        },
+        {
+          label: "24h Volume",
+          value: formatCompactCurrency(Number(gainers[0]?.usd_24h_vol ?? 0)),
+        },
+      ],
+      categories,
+      table: {
+        columns: ["Token", "Price", "24h Volume", `${timeRange} Change`],
+        rows,
+      },
+    };
+  }
+
   const coins = await fetchJson<
     {
       id: string;
@@ -593,7 +680,7 @@ async function buildTopMoversData(
       market_cap: number;
     }[]
   >(
-    "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false"
+    cgUrl("/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false")
   );
 
   const sorted = [...coins]
@@ -741,6 +828,26 @@ async function buildSolanaPoolsData(
 }
 
 const SOLANA_BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const EVM_ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
+
+const SOLANA_MINT_MAP: Record<string, string> = {
+  SOL: "So11111111111111111111111111111111111111112",
+  WSOL: "So11111111111111111111111111111111111111112",
+  JUP: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+  BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  WIF: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+  RAY: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+  ORCA: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+  PYTH: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+  USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  USDT: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+};
+
+function formatSignedUsd(value: number): string {
+  if (!Number.isFinite(value)) return "$0.00";
+  const sign = value > 0 ? "+" : value < 0 ? "-" : "";
+  return `${sign}${formatCompactCurrency(Math.abs(value))}`;
+}
 
 async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
   const endpoint =
@@ -782,9 +889,146 @@ async function buildWalletActivityData(
   timeRange: string
 ): Promise<VisualizationData> {
   const rawAddress = (assets[0] ?? "").trim();
-  const address = SOLANA_BASE58_RE.test(rawAddress)
-    ? rawAddress
-    : "DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy";
+  const isEvm = EVM_ADDR_RE.test(rawAddress);
+  const address =
+    isEvm || SOLANA_BASE58_RE.test(rawAddress)
+      ? rawAddress
+      : "DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy";
+  const network = isEvm ? "eth" : "solana";
+
+  if (hasProKey()) {
+    const [pnlRes, tradesRes] = await Promise.all([
+      fetchJson<{
+        data?: {
+          attributes?: {
+            total_realized_pnl_usd?: string;
+            total_unrealized_pnl_usd?: string;
+            total_tokens?: number;
+            token_stats?: {
+              network?: string;
+              symbol?: string;
+              name?: string;
+              realized_pnl_usd?: string | null;
+              unrealized_pnl_usd?: string | null;
+              average_buy_price_usd?: string;
+              average_sell_price_usd?: string;
+              total_buy_count?: number;
+              total_sell_count?: number;
+            }[];
+          };
+        };
+      }>(cgUrl(`/onchain/wallets/${encodeURIComponent(address)}/pnl`)).catch(
+        () => null
+      ),
+      fetchJson<{
+        data?: {
+          id?: string;
+          attributes?: {
+            kind?: string;
+            volume_in_usd?: string;
+            tx_hash?: string;
+            block_timestamp?: string;
+            from_token_amount?: string;
+            to_token_amount?: string;
+          };
+        }[];
+      }>(
+        cgUrl(
+          `/onchain/networks/${network}/wallets/${encodeURIComponent(address)}/trades`
+        )
+      ).catch(() => null),
+    ]);
+
+    const pnlAttr = pnlRes?.data?.attributes;
+    const trades = tradesRes?.data ?? [];
+    const tokenStats = pnlAttr?.token_stats ?? [];
+
+    if (pnlAttr || trades.length > 0) {
+      const realized = Number(pnlAttr?.total_realized_pnl_usd ?? 0);
+      const unrealized = Number(pnlAttr?.total_unrealized_pnl_usd ?? 0);
+      const totalTokens = pnlAttr?.total_tokens ?? tokenStats.length;
+
+      const wantsTrades = metric.toLowerCase().includes("trade");
+
+      const rows: TableRowEntry[] = wantsTrades
+        ? trades.slice(0, 20).map((t) => {
+            const attr = t.attributes ?? {};
+            const side = (attr.kind ?? "swap").toUpperCase();
+            const vol = Number(attr.volume_in_usd ?? 0);
+            const ts = attr.block_timestamp
+              ? new Date(attr.block_timestamp).toLocaleString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "Recent";
+            return {
+              cells: [
+                ts,
+                side,
+                formatCompactCurrency(vol),
+                shortenAddress(attr.tx_hash ?? t.id ?? "—"),
+              ],
+              change: side === "BUY" ? 1 : -1,
+            };
+          })
+        : tokenStats.slice(0, 20).map((s) => {
+            const rPnl = Number(s.realized_pnl_usd ?? 0);
+            const uPnl = Number(s.unrealized_pnl_usd ?? 0);
+            const totalPnl = rPnl + uPnl;
+            return {
+              cells: [
+                `${s.symbol ?? s.name ?? "Token"}`,
+                `${s.total_buy_count ?? 0} / ${s.total_sell_count ?? 0}`,
+                formatCompactCurrency(Number(s.average_buy_price_usd ?? 0)),
+                formatCompactCurrency(Number(s.average_sell_price_usd ?? 0)),
+                formatSignedUsd(totalPnl),
+              ],
+              change: totalPnl >= 0 ? 1 : -1,
+            };
+          });
+
+      return {
+        kind: "table",
+        title: `${shortenAddress(address)} — ${template.name}`,
+        subtitle: `${metric} · ${timeRange} · ${network.toUpperCase()}`,
+        sourceLabel: "CoinGecko Pro Onchain API",
+        updatedAt: new Date().toISOString(),
+        kpis: [
+          {
+            label: "Realized PnL",
+            value: formatSignedUsd(realized),
+            change: realized !== 0 ? (realized > 0 ? 1 : -1) : undefined,
+          },
+          {
+            label: "Unrealized PnL",
+            value: formatSignedUsd(unrealized),
+            change: unrealized !== 0 ? (unrealized > 0 ? 1 : -1) : undefined,
+          },
+          {
+            label: wantsTrades ? "Recent DEX Trades" : "Tracked Tokens",
+            value: String(wantsTrades ? trades.length : totalTokens),
+          },
+        ],
+        table: {
+          columns: wantsTrades
+            ? ["Time", "Side", "Volume (USD)", "Tx Hash"]
+            : ["Token", "Buys / Sells", "Avg Buy", "Avg Sell", "Total PnL"],
+          rows:
+            rows.length > 0
+              ? rows
+              : [
+                  {
+                    cells: wantsTrades
+                      ? ["—", "No recent DEX trades", "—", "—"]
+                      : ["—", "No token PnL history", "—", "—", "—"],
+                  },
+                ],
+        },
+      };
+    }
+  }
 
   const [balanceRes, signatures, tokenAccountsRes] = await Promise.all([
     solanaRpc<{ value: number }>("getBalance", [address]),
@@ -891,7 +1135,103 @@ async function buildHolderDistributionData(
   assets: string[],
   metric: string
 ): Promise<VisualizationData> {
-  const coin = await resolveCoinId(assets[0] ?? "JUP");
+  const rawAsset = (assets[0] ?? "JUP").trim();
+  const isEvm = EVM_ADDR_RE.test(rawAsset);
+  const isSolanaAddr = SOLANA_BASE58_RE.test(rawAsset);
+  const mappedSolanaMint = SOLANA_MINT_MAP[rawAsset.toUpperCase()];
+  const contractAddr =
+    isEvm || isSolanaAddr ? rawAsset : mappedSolanaMint ?? null;
+  const network = isEvm ? "eth" : "solana";
+
+  if (hasProKey() && contractAddr) {
+    const proHolders = await fetchJson<{
+      data?: {
+        attributes?: {
+          holders?: {
+            rank: number;
+            address: string;
+            label?: string | null;
+            amount: string;
+            percentage: string;
+            value: string;
+            realized_pnl_usd?: string | null;
+          }[];
+        };
+      };
+    }>(
+      cgUrl(
+        `/onchain/networks/${network}/tokens/${encodeURIComponent(contractAddr)}/top_holders`
+      )
+    ).catch(() => null);
+
+    const holders = proHolders?.data?.attributes?.holders ?? [];
+    if (holders.length > 0) {
+      const top10 = holders.slice(0, 10);
+      const top10Pct = top10.reduce(
+        (sum, h) => sum + Number(h.percentage ?? 0),
+        0
+      );
+
+      const categories: CategoryEntry[] = top10.slice(0, 6).map((h, idx) => {
+        const pct = Number(h.percentage ?? 0);
+        return {
+          label: h.label || shortenAddress(h.address),
+          value: Number(pct.toFixed(2)),
+          formattedValue: `${pct.toFixed(2)}%`,
+          color: SERIES_COLORS[idx % SERIES_COLORS.length],
+        };
+      });
+
+      const restPct = Math.max(0, 100 - top10Pct);
+      if (restPct > 0.5) {
+        categories.push({
+          label: "Other Holders",
+          value: Number(restPct.toFixed(2)),
+          formattedValue: `${restPct.toFixed(2)}%`,
+          color: "#52525b",
+        });
+      }
+
+      const rows: TableRowEntry[] = top10.map((h) => ({
+        cells: [
+          `#${h.rank} ${h.label || shortenAddress(h.address)}`,
+          formatCompactCurrency(Number(h.amount ?? 0), ""),
+          formatCompactCurrency(Number(h.value ?? 0)),
+          `${Number(h.percentage ?? 0).toFixed(2)}%`,
+        ],
+      }));
+
+      return {
+        kind: "categorical",
+        title: `${rawAsset.toUpperCase()} — ${template.name}`,
+        subtitle: `${metric} · Top Onchain Holders (${network.toUpperCase()})`,
+        valueSuffix: "%",
+        sourceLabel: "CoinGecko Pro Onchain API",
+        updatedAt: new Date().toISOString(),
+        kpis: [
+          {
+            label: "Top 10 Concentration",
+            value: `${top10Pct.toFixed(2)}%`,
+          },
+          {
+            label: "Top Holder Share",
+            value: `${Number(holders[0]?.percentage ?? 0).toFixed(2)}%`,
+          },
+          {
+            label: "Top Holder Value",
+            value: formatCompactCurrency(Number(holders[0]?.value ?? 0)),
+          },
+        ],
+        categories,
+        table: {
+          columns: ["Rank / Holder", "Token Balance", "USD Value", "Share %"],
+          rows,
+        },
+      };
+    }
+  }
+
+  const coin = await resolveCoinId(rawAsset);
   const coinData = await fetchJson<{
     name: string;
     symbol: string;
@@ -907,7 +1247,9 @@ async function buildHolderDistributionData(
       trust_score?: string;
     }[];
   }>(
-    `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coin.id)}?localization=false&tickers=true&market_data=true&community_data=false&developer_data=false`
+    cgUrl(
+      `/coins/${encodeURIComponent(coin.id)}?localization=false&tickers=true&market_data=true&community_data=false&developer_data=false`
+    )
   );
 
   const circulating = coinData.market_data?.circulating_supply ?? 0;

@@ -40,8 +40,9 @@ cp .env.example .env.local
 ```
 
 See [`.env.example`](.env.example) for available variables:
-- `COINGECKO_API_KEY` — Optional CoinGecko Demo API key (`x-cg-demo-api-key`).
-- `SOLANA_RPC_URL` — Optional Solana JSON-RPC endpoint (defaults to `https://api.mainnet-beta.solana.com`).
+- `COINGECKO_PRO_API_KEY` — CoinGecko Analyst/Pro API key (`x-cg-pro-api-key` on `pro-api.coingecko.com`). Unlocks **Wallet PnL**, **Wallet Trades**, **Top Token Holders**, **Global Market Cap Chart**, and **Top Gainers & Losers**.
+- `COINGECKO_API_KEY` — Optional CoinGecko Demo API key (`x-cg-demo-api-key`), used if `COINGECKO_PRO_API_KEY` is not set.
+- `SOLANA_RPC_URL` — Optional Solana JSON-RPC endpoint (used as fallback for wallet activity when no Pro key is set; defaults to `https://api.mainnet-beta.solana.com`).
 
 ### 3. Run the development server
 

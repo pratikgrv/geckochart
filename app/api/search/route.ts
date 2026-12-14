@@ -19,12 +19,19 @@ export async function GET(request: Request) {
 
   try {
     const headers: HeadersInit = { Accept: "application/json" };
-    if (process.env.COINGECKO_API_KEY) {
-      headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY;
+    const isPro = Boolean(process.env.COINGECKO_PRO_API_KEY?.trim());
+    if (isPro) {
+      headers["x-cg-pro-api-key"] = process.env.COINGECKO_PRO_API_KEY!.trim();
+    } else if (process.env.COINGECKO_API_KEY?.trim()) {
+      headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY.trim();
     }
 
+    const baseUrl = isPro
+      ? "https://pro-api.coingecko.com/api/v3"
+      : "https://api.coingecko.com/api/v3";
+
     const res = await fetch(
-      `https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(query)}`,
+      `${baseUrl}/search?query=${encodeURIComponent(query)}`,
       { headers, next: { revalidate: 120 } }
     );
 
