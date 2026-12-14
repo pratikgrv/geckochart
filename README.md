@@ -63,14 +63,13 @@ pnpm start
 
 ## How CoinGecko API is used
 
-GeckoChart uses the CoinGecko REST API (`api.coingecko.com/api/v3`) and GeckoTerminal API (`api.geckoterminal.com/api/v2`) across its server routes and data adapters (`lib/coingecko.ts`, `app/api/search/route.ts`):
+GeckoChart supports both **CoinGecko Analyst/Pro** (`pro-api.coingecko.com/api/v3` via `COINGECKO_PRO_API_KEY`) and **Demo/Public** (`api.coingecko.com/api/v3` via `COINGECKO_API_KEY`) endpoints, alongside **GeckoTerminal** (`api.geckoterminal.com/api/v2`), across `lib/coingecko.ts` and `app/api/search/route.ts`:
 
-- **Coin Search (`/api/v3/search`)**: Powers the live autocomplete asset picker (`CoinSearchInput`) with verified market-cap rankings and token icons.
-- **Historical Price, Volume & Market Cap (`/api/v3/coins/{id}/market_chart`)**: Drives `Price chart`, `Volume comparison`, and the free-tier macro fallback for `Global market overview`.
-- **OHLC Candlesticks (`/api/v3/coins/{id}/ohlc`)**: Renders candlestick charts with period high/low/close KPIs.
-- **Global Dominance & Categories (`/api/v3/global`, `/api/v3/coins/categories`)**: Powers `Market dominance` and `Sector comparison` across crypto narratives.
-- **Top Movers (`/api/v3/coins/markets`)**: Ranks top gainers and losers across the top 100 assets by market cap.
-- **Supply & Liquidity Venue Distribution (`/api/v3/coins/{id}`)**: Computes circulating vs. total supply ratios and top exchange/DEX volume share for `Holder distribution`.
+- **Wallet PnL & DEX Trades (`/onchain/wallets/{address}/pnl`, `/onchain/networks/{network}/wallets/{address}/trades`)** *(Analyst/Pro)*: Powers `Wallet activity` with realized/unrealized PnL, per-token buy/sell stats, and DEX trade history across Solana and EVM wallets.
+- **Top Token Holders (`/onchain/networks/{network}/tokens/{address}/top_holders`)** *(Analyst/Pro)*: Powers `Holder distribution` with top-10 concentration, holder balances, and USD values (falling back to `/coins/{id}` supply & venue share on free keys).
+- **Top Gainers & Losers (`/coins/top_gainers_losers`)** *(Analyst/Pro)*: Ranks top movers across `1H`, `24H`, `7D`, and `30D` windows (falling back to `/coins/markets` on free keys).
+- **Global Market Cap Chart & Dominance (`/global/market_cap_chart`, `/global`)**: Powers `Global market overview` and `Market dominance`.
+- **Coin Search, Historical Charts & OHLC (`/search`, `/coins/{id}/market_chart`, `/coins/{id}/ohlc`, `/coins/categories`)**: Powers asset autocomplete, `Price chart`, `Volume comparison`, `OHLC chart`, and `Sector comparison`.
 
 Every chart card, PNG export, and embed widget includes visible **"Data by CoinGecko"** / **"Powered by CoinGecko & GeckoChart"** attribution.
 
@@ -91,8 +90,6 @@ Solana onchain data is integrated through two live sources:
 
 ## Screenshots
 
-<!-- Add 2–4 screenshots or GIFs under public/screenshots/ and update the paths below before submitting -->
-
 | Explore & AI Prompt | Template Chart Builder |
 | --- | --- |
 | ![Explore visuals home page](public/screenshots/explore.png) | ![Chart builder and live preview](public/screenshots/chart-builder.png) |
@@ -107,7 +104,8 @@ Solana onchain data is integrated through two live sources:
 
 - **Production UI & Typography Redesign**: Replaced prototype/mockup labels and narrow single-column layout with a responsive `Geist` + `Geist_Mono` design system, sticky navigation, ambient surface grid, `tabular-nums` data formatting, accessible focus rings, and a branded 404 page (`app/not-found.tsx`).
 - **Custom Studio (`/studio`)**: Built a persistent multi-panel dashboard workspace supporting up to 6 live visualizations side by side with 1- and 2-column grid toggles.
-- **Real Solana Wallet Activity (`wallet-activity`)**: Replaced placeholder pool data with live Solana Mainnet JSON-RPC queries (`getBalance`, `getSignaturesForAddress`, `getTokenAccountsByOwner`) and base-58 address validation.
-- **Token Supply & Venue Distribution (`holder-distribution`)**: Added real circulating/total supply and top liquidity venue share charts via CoinGecko `/coins/{id}`.
+- **CoinGecko Analyst/Pro API Integration**: Added `COINGECKO_PRO_API_KEY` support routing to `pro-api.coingecko.com/api/v3` to unlock Wallet PnL, Wallet DEX Trades, Top Token Holders, Global Market Cap Chart, and Top Gainers & Losers, with automatic free-tier and Solana RPC fallbacks.
+- **Real Solana Wallet Activity (`wallet-activity`)**: Added live Solana Mainnet JSON-RPC queries (`getBalance`, `getSignaturesForAddress`, `getTokenAccountsByOwner`) and base-58 address validation with 8s RPC timeouts.
+- **Token Holder & Supply Distribution (`holder-distribution`)**: Added onchain top-holder concentration via `/onchain/networks/{network}/tokens/{address}/top_holders` and supply/liquidity venue fallback via `/coins/{id}`.
 - **Free-Tier Global Market Overview & Chart Type Fixes**: Added a `/global` + `BTC`/`ETH`/`SOL` fallback when `/global/market_cap_chart` is unavailable on free keys, and aligned `liquidity-chart` chart types (`Bar`, `Donut`, `KPI + Table`).
 - **Next.js 16 Partial Prerendering & Lint Fixes**: Wrapped dynamic route `params`/`searchParams` in `<Suspense>` boundaries and resolved React 19 `useSyncExternalStore` lint rules so `next build`, `tsc --noEmit`, and `eslint` pass cleanly.
