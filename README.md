@@ -12,7 +12,7 @@ Create interactive charts from natural-language prompts or 12 pre-built template
 
 - **Natural-Language Chart Launcher** — Describe a chart (e.g., *"Compare SOL and ETH trading volume over 30 days"*) and match directly into a configured template.
 - **12 Live Visualization Templates** — Price charts, volume comparisons, market dominance, OHLC candlesticks, sector comparisons, top gainers & losers, Solana DEX pools, token supply & venue distribution, and Solana wallet activity.
-- **Custom Studio (`/studio`)** — Build and persist multi-panel dashboards (up to 6 live charts side by side) with 1- or 2-column layouts.
+- **Custom Studio (`/studio`)** — Build and persist multi-panel dashboards (up to 6 live charts side by side) with 1- or 2-column layouts, shareable board URLs (`?panels=...`), and `<iframe>` board embeds (`?embed=1`).
 - **Embed & Export** — Shareable URLs, customizable `<iframe>` embeds (dark, light, or transparent themes), and one-click PNG export / clipboard copy.
 
 ---
@@ -103,7 +103,7 @@ Solana onchain data is integrated through two live sources:
 ## What was built from 1 Dec onwards
 
 - **Production UI & Typography Redesign**: Replaced prototype/mockup labels and narrow single-column layout with a responsive `Geist` + `Geist_Mono` design system, sticky navigation, ambient surface grid, `tabular-nums` data formatting, accessible focus rings, and a branded 404 page (`app/not-found.tsx`).
-- **Custom Studio (`/studio`)**: Built a persistent multi-panel dashboard workspace supporting up to 6 live visualizations side by side with 1- and 2-column grid toggles.
+- **Custom Studio (`/studio`)**: Built a persistent multi-panel dashboard workspace supporting up to 6 live visualizations side by side with 1- and 2-column grid toggles, URL-encoded board sharing (`?cols=...&panels=...`), and `<iframe>` board embedding (`?embed=1`).
 - **CoinGecko Analyst/Pro API Integration**: Added `COINGECKO_PRO_API_KEY` support routing to `pro-api.coingecko.com/api/v3` to unlock Wallet PnL, Wallet DEX Trades, Top Token Holders, Global Market Cap Chart, and Top Gainers & Losers, with automatic free-tier and Solana RPC fallbacks.
 - **Real Solana Wallet Activity (`wallet-activity`)**: Added live Solana Mainnet JSON-RPC queries (`getBalance`, `getSignaturesForAddress`, `getTokenAccountsByOwner`) and base-58 address validation with 8s RPC timeouts.
 - **Token Holder & Supply Distribution (`holder-distribution`)**: Added onchain top-holder concentration via `/onchain/networks/{network}/tokens/{address}/top_holders` and supply/liquidity venue fallback via `/coins/{id}`.
